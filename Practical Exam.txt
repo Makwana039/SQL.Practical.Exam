@@ -1,0 +1,345 @@
+-- ============================================================================
+-- SMART LIBRARY MANAGEMENT SYSTEM (MySQL)
+-- ============================================================================
+
+CREATE DATABASE IF NOT EXISTS SmartLibraryDB;
+USE SmartLibraryDB;
+
+-- ============================================================================
+-- DATABASE SCHEMA & RELATIONSHIPS (Task 6: Primary & Foreign Keys)
+-- ============================================================================
+
+-- 1. Authors Table
+CREATE TABLE Authors (
+    author_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(100)
+);
+
+-- 2. Books Table
+CREATE TABLE Books (
+    book_id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    author_id INT,
+    category VARCHAR(100),
+    isbn VARCHAR(20) UNIQUE,
+    published_date DATE,
+    price DECIMAL(10, 2),
+    available_copies INT DEFAULT 1,
+    CONSTRAINT fk_books_author FOREIGN KEY (author_id) 
+        REFERENCES Authors(author_id) ON DELETE SET NULL
+);
+
+-- 3. Members Table
+CREATE TABLE Members (
+    member_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(100),
+    phone_number VARCHAR(20),
+    membership_date DATE NOT NULL
+);
+
+-- 4. Transactions Table
+CREATE TABLE Transactions (
+    transaction_id INT AUTO_INCREMENT PRIMARY KEY,
+    member_id INT,
+    book_id INT,
+    borrow_date DATE NOT NULL,
+    return_date DATE,
+    fine_amount DECIMAL(10, 2) DEFAULT 0.00,
+    CONSTRAINT fk_transactions_member FOREIGN KEY (member_id) 
+        REFERENCES Members(member_id) ON DELETE CASCADE,
+    CONSTRAINT fk_transactions_book FOREIGN KEY (book_id) 
+        REFERENCES Books(book_id) ON DELETE CASCADE
+);
+
+-- ============================================================================
+-- 1. IMPLEMENT CRUD OPERATIONS
+-- ============================================================================
+
+-- Insert sample authors, books, and members
+INSERT INTO Authors (name, email) VALUES 
+('  Stephen Hawking  ', 'shawking@example.com'),
+('Isaac Asimov', NULL),
+('J.K. Rowling', 'jkrowling@example.com'),
+('George Orwell', 'gorwell@example.com');
+
+INSERT INTO Books (title, author_id, category, isbn, published_date, price, available_copies) VALUES 
+('A Brief History of Time', 1, 'Science', '978-0553380163', '1988-04-01', 550.00, 3),
+('Foundation', 2, 'Science', '978-0553293357', '1951-05-01', 450.00, 0),
+('Harry Potter and the Philosopher\'s Stone', 3, 'Fantasy', '978-0747532699', '1997-06-26', 600.00, 5),
+('1984', 4, 'Fiction', '978-0451524935', '1949-06-08', 350.00, 2),
+('The Grand Design', 1, 'Science', '978-0553805376', '2021-09-07', 700.00, 4);
+
+INSERT INTO Members (name, email, phone_number, membership_date) VALUES 
+('Alice Johnson', 'alice@example.com', '9876543210', '2019-03-15'),
+('Bob Smith', NULL, '9876543211', '2021-07-22'),
+('Charlie Brown', 'charlie@example.com', '9876543212', '2023-01-10'),
+('Diana Prince', 'diana@example.com', '9876543213', '2026-08-05');
+
+INSERT INTO Transactions (member_id, book_id, borrow_date, return_date, fine_amount) VALUES 
+(1, 1, '2026-09-01', '2026-09-10', 0.00),
+(1, 3, '2026-10-05', '2026-10-25', 50.00),
+(2, 2, '2026-11-01', NULL, 0.00),
+(3, 5, '2026-11-15', '2026-11-20', 0.00),
+(3, 1, '2026-12-01', NULL, 0.00);
+
+-- Update book availability after a book is borrowed (e.g., book_id = 1)
+UPDATE Books 
+SET available_copies = available_copies - 1 
+WHERE book_id = 1 AND available_copies > 0;
+
+-- Update book availability after a book is returned (e.g., book_id = 1)
+UPDATE Books 
+SET available_copies = available_copies + 1 
+WHERE book_id = 1;
+
+-- Delete members who haven't borrowed any books in the last year
+DELETE FROM Members 
+WHERE member_id NOT IN (
+    SELECT DISTINCT member_id 
+    FROM Transactions 
+    WHERE borrow_date >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+);
+
+-- Retrieve all books with available copies
+SELECT * FROM Books 
+WHERE available_copies > 0;
+
+-- ============================================================================
+-- 2. USE SQL CLAUSES (WHERE, HAVING, LIMIT)
+-- ============================================================================
+
+-- Get books published after the year 2015
+SELECT * FROM Books 
+WHERE YEAR(published_date) > 2015;
+
+-- Retrieve the top 5 most expensive books
+SELECT * FROM Books 
+ORDER BY price DESC 
+LIMIT 5;
+
+-- Find members who joined before 2022
+SELECT * FROM Members 
+WHERE YEAR(membership_date) < 2022;
+
+-- ============================================================================
+-- 3. APPLY SQL OPERATORS (AND, OR, NOT)
+-- ============================================================================
+
+-- Get books where category = 'Science' AND price > 500
+SELECT * FROM Books 
+WHERE category = 'Science' AND price > 500;
+
+-- Find all books that are NOT available for borrowing
+SELECT * FROM Books 
+WHERE NOT available_copies > 0;
+
+-- List all members who joined after 2020 OR have borrowed more than 3 books
+SELECT m.* 
+FROM Members m
+LEFT JOIN Transactions t ON m.member_id = t.member_id
+GROUP BY m.member_id
+HAVING YEAR(m.membership_date) > 2020 OR COUNT(t.transaction_id) > 3;
+
+-- ============================================================================
+-- 4. SORTING & GROUPING DATA (ORDER BY, GROUP BY)
+-- ============================================================================
+
+-- List all books sorted by title in alphabetical order
+SELECT * FROM Books 
+ORDER BY title ASC;
+
+-- Display the number of books borrowed by each member
+SELECT m.member_id, m.name, COUNT(t.transaction_id) AS books_borrowed
+FROM Members m
+LEFT JOIN Transactions t ON m.member_id = t.member_id
+GROUP BY m.member_id, m.name;
+
+-- Group books by category and show the total count
+SELECT category, COUNT(*) AS total_books
+FROM Books
+GROUP BY category;
+
+-- ============================================================================
+-- 5. USE AGGREGATE FUNCTIONS (SUM, AVG, MAX, MIN, COUNT)
+-- ============================================================================
+
+-- Find the total number of books in each category
+SELECT category, COUNT(book_id) AS total_books 
+FROM Books 
+GROUP BY category;
+
+-- Calculate the average price of books in the library
+SELECT AVG(price) AS average_book_price 
+FROM Books;
+
+-- Identify the most borrowed book
+SELECT b.title, COUNT(t.transaction_id) AS borrow_count
+FROM Books b
+JOIN Transactions t ON b.book_id = t.book_id
+GROUP BY b.book_id, b.title
+ORDER BY borrow_count DESC
+LIMIT 1;
+
+-- Calculate the total fines collected
+SELECT SUM(fine_amount) AS total_fines_collected 
+FROM Transactions;
+
+-- ============================================================================
+-- 7. IMPLEMENT JOINS
+-- ============================================================================
+
+-- Retrieve a list of books along with their respective author names (INNER JOIN)
+SELECT b.title, a.name AS author_name
+FROM Books b
+INNER JOIN Authors a ON b.author_id = a.author_id;
+
+-- Get details of members who have borrowed books (LEFT JOIN)
+SELECT DISTINCT m.*
+FROM Members m
+LEFT JOIN Transactions t ON m.member_id = t.member_id
+WHERE t.transaction_id IS NOT NULL;
+
+-- Find books that haven't been borrowed (RIGHT JOIN)
+SELECT b.*
+FROM Transactions t
+RIGHT JOIN Books b ON t.book_id = b.book_id
+WHERE t.transaction_id IS NULL;
+
+-- Show members who have never borrowed a book (Simulated FULL OUTER JOIN in MySQL)
+SELECT m.*
+FROM Members m
+LEFT JOIN Transactions t ON m.member_id = t.member_id
+WHERE t.transaction_id IS NULL
+UNION
+SELECT m.*
+FROM Members m
+RIGHT JOIN Transactions t ON m.member_id = t.member_id
+WHERE m.member_id IS NULL;
+
+-- ============================================================================
+-- 8. USE SUBQUERIES
+-- ============================================================================
+
+-- Find books that were borrowed by members who registered after 2022
+SELECT * FROM Books 
+WHERE book_id IN (
+    SELECT t.book_id 
+    FROM Transactions t
+    JOIN Members m ON t.member_id = m.member_id
+    WHERE YEAR(m.membership_date) > 2022
+);
+
+-- Identify the most borrowed book using a subquery
+SELECT * FROM Books 
+WHERE book_id = (
+    SELECT book_id 
+    FROM Transactions 
+    GROUP BY book_id 
+    ORDER BY COUNT(*) DESC 
+    LIMIT 1
+);
+
+-- Get members who have never borrowed a book
+SELECT * FROM Members 
+WHERE member_id NOT IN (
+    SELECT DISTINCT member_id FROM Transactions
+);
+
+-- ============================================================================
+-- 9. IMPLEMENT DATE & TIME FUNCTIONS
+-- ============================================================================
+
+-- Extract the year from published_date to count books by publication year
+SELECT YEAR(published_date) AS pub_year, COUNT(*) AS book_count
+FROM Books
+GROUP BY pub_year;
+
+-- Find the difference in days between borrow_date and return_date to calculate late return fines (assuming 14-day limit & 5/day fine)
+SELECT 
+    transaction_id,
+    DATEDIFF(IFNULL(return_date, CURDATE()), borrow_date) AS days_borrowed,
+    GREATEST(0, (DATEDIFF(IFNULL(return_date, CURDATE()), borrow_date) - 14) * 5) AS calculated_fine
+FROM Transactions;
+
+-- Format borrow_date as DD-MM-YYYY
+SELECT transaction_id, DATE_FORMAT(borrow_date, '%d-%m-%Y') AS formatted_borrow_date
+FROM Transactions;
+
+-- ============================================================================
+-- 10. USE STRING MANIPULATION FUNCTIONS
+-- ============================================================================
+
+-- Convert all book titles to uppercase
+SELECT UPPER(title) AS uppercase_title 
+FROM Books;
+
+-- Trim whitespace from author names
+SELECT TRIM(name) AS clean_author_name 
+FROM Authors;
+
+-- Replace missing email values with "Not Provided"
+SELECT name, COALESCE(email, 'Not Provided') AS contact_email 
+FROM Members;
+
+-- ============================================================================
+-- 11. IMPLEMENT WINDOW FUNCTIONS
+-- ============================================================================
+
+-- Rank books based on the number of times they have been borrowed
+SELECT 
+    b.title,
+    COUNT(t.transaction_id) AS times_borrowed,
+    RANK() OVER (ORDER BY COUNT(t.transaction_id) DESC) AS popularity_rank
+FROM Books b
+LEFT JOIN Transactions t ON b.book_id = t.book_id
+GROUP BY b.book_id, b.title;
+
+-- Show the cumulative number of books borrowed per member
+SELECT 
+    member_id,
+    borrow_date,
+    COUNT(transaction_id) OVER (PARTITION BY member_id ORDER BY borrow_date) AS cumulative_borrowed
+FROM Transactions;
+
+-- Display the moving average of books borrowed in the last 3 months
+WITH MonthlyBorrows AS (
+    SELECT 
+        DATE_FORMAT(borrow_date, '%Y-%m') AS borrow_month,
+        COUNT(transaction_id) AS total_borrows
+    FROM Transactions
+    GROUP BY borrow_month
+)
+SELECT 
+    borrow_month,
+    total_borrows,
+    AVG(total_borrows) OVER (ORDER BY borrow_month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg_3_months
+FROM MonthlyBorrows;
+
+-- ============================================================================
+-- 12. APPLY SQL CASE EXPRESSIONS
+-- ============================================================================
+
+-- Assign a Membership_Status column ("Active" if borrowed in last 6 months, else "Inactive")
+SELECT 
+    m.member_id,
+    m.name,
+    CASE 
+        WHEN MAX(t.borrow_date) >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) THEN 'Active'
+        ELSE 'Inactive'
+    END AS Membership_Status
+FROM Members m
+LEFT JOIN Transactions t ON m.member_id = t.member_id
+GROUP BY m.member_id, m.name;
+
+-- Categorize books ("New Arrival" > 2020, "Classic" < 2000, "Regular" for others)
+SELECT 
+    title,
+    published_date,
+    CASE 
+        WHEN YEAR(published_date) > 2020 THEN 'New Arrival'
+        WHEN YEAR(published_date) < 2000 THEN 'Classic'
+        ELSE 'Regular'
+    END AS Book_Category_Tag
+FROM Books;
